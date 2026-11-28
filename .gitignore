@@ -1,0 +1,32 @@
+# Dependency folders
+node_modules/
+.venv/
+
+# Build output
+dist/
+build/
+
+# Tool caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+.env.*
+
+# Local model files
+models/
+*.onnx
+*.bin
+*.gguf
+
+# Local databases and log files
+*.db
+*.sqlite
+*.log
+
+# Operating-system and editor files
+.DS_Store
+Thumbs.db
+.idea/
