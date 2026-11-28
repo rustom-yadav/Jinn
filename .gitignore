@@ -2,31 +2,54 @@
 node_modules/
 .venv/
 
-# Build output
+# Build and packaging output
 dist/
 build/
+out/
+release/
+.vite/
+*.egg-info/
 
-# Tool caches
+# Tool and language caches
 __pycache__/
+*.py[cod]
 .pytest_cache/
 .ruff_cache/
+.eslintcache
+*.tsbuildinfo
 
-# Secrets
+# Secrets and local environment overrides
 .env
 .env.*
+!.env.example
 
-# Local model files
+# Local model and audio files
 models/
 *.onnx
 *.bin
 *.gguf
+*.safetensors
+*.pt
+*.wav
 
 # Local databases and log files
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 *.log
 
 # Operating-system and editor files
 .DS_Store
 Thumbs.db
+Desktop.ini
 .idea/
+.vscode/
+*.swp
+*.swo
+*~
