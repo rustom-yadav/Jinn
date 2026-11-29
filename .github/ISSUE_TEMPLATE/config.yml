@@ -1,0 +1,2 @@
+# Only allow the issue forms in this folder (no blank issues).
+blank_issues_enabled: false

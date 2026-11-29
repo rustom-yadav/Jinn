@@ -1,0 +1,45 @@
+name: Documentation
+description: Report a missing, wrong, or unclear part of the docs
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for problems in the documentation (the `docs/` folder, README, and so on).
+
+  - type: dropdown
+    id: type
+    attributes:
+      label: What is the problem?
+      options:
+        - Something is wrong or outdated
+        - Something is missing
+        - Something is unclear
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Where?
+      description: The file, page, or section this is about.
+      placeholder: "e.g. docs/architecture/01-repo-setup.md §5"
+    validations:
+      required: true
+
+  - type: textarea
+    id: change
+    attributes:
+      label: What should change?
+      description: Describe the problem and, if you can, the fix you suggest.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true
