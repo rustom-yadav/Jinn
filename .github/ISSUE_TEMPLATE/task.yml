@@ -1,0 +1,48 @@
+name: Task
+description: Planned work that is not a bug or a feature (setup, CI, dependencies, chores)
+title: "[Task]: "
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for planned work that is neither a bug nor a new feature, such as project setup, CI, or dependency updates.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs to be done?
+      description: A short, clear description of the work.
+    validations:
+      required: true
+
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: The conditions that must be true for this task to be finished.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the project does this touch?
+      options:
+        - UI
+        - Backend
+        - CI / Setup
+        - Both / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: milestone
+    attributes:
+      label: Related milestone
+      description: Leave empty if there is none.
+      placeholder: "e.g. M0 — Bootstrap"

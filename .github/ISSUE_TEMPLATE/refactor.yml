@@ -1,0 +1,50 @@
+name: Refactor / Tech debt
+description: Clean up code without changing its behavior
+title: "[Refactor]: "
+labels: ["refactor"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for code cleanup that does **not** change how the app behaves.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be refactored?
+      description: The file, module, or function.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: What is wrong today? For example, hard to read, duplicated, or breaks a project rule.
+    validations:
+      required: true
+
+  - type: textarea
+    id: approach
+    attributes:
+      label: Proposed approach
+      description: How you would clean it up, if you have an idea.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - UI
+        - Backend
+        - Both / not sure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: This does not change user-visible behavior (if it does, use a bug report or feature request instead)
+          required: true
