@@ -1,121 +1,114 @@
 # AGENTS.md
 
-> Rules for AI coding assistants working on the Jinn project.
+> Working rules for AI coding assistants contributing to **Jinn**.
 
-Jinn is a lightweight desktop AI assistant: an **Electron + React** UI, a **Python FastAPI** backend, and **MCP**-based tools. The user is referred to as **the owner** throughout this file.
+Jinn is a lightweight desktop AI assistant built with an **Electron + React + TypeScript** UI, a **Python + FastAPI** backend, and **MCP**-based tools.
 
-**Read this file at the start of every task.**
+Read this file at the start of every session.
 
 ---
 
 ## Document priority
 
-When two documents conflict, the one listed earlier wins. Report the conflict to the owner — do not choose silently.
+When documents conflict, the earlier one wins. Report the conflict to the developer instead of guessing silently.
 
 | Priority | Document | Purpose |
-|---|---|---|
-| 1 | `docs/SCOPE.md` | What Jinn is and what the rules are. Final. Never edit. |
-| 2 | `docs/architecture/00-master.md` | How Jinn is built, folder layout, and milestone document map. |
-| 3 | `docs/milestones/mN-*.md` | The active milestone. |
-| 4 | Component docs listed under **"Read first"** in the milestone | Detail docs for the parts you are building. Read only those listed. |
+| --- | --- | --- |
+| 1 | `docs/SCOPE.md` | Product vision, scope boundaries, and non-negotiable safety rules. |
+| 2 | `docs/architecture/00-master.md` | System architecture, folder layout, structural rules, and doc map. |
+| 3 | `docs/architecture/*.md` & `docs/adr/*.md` | Detailed technical contracts, conventions, testing, and approved decisions. |
+| 4 | Active task / GitHub issue / `docs/milestones/mN-*.md` | Goal and acceptance criteria for the current piece of work. |
 
-Do not read ahead into later milestones. Do not build anything that belongs to a later milestone.
-
-If the owner asks for something `docs/SCOPE.md` does not allow, say so and ask whether the scope should change. Do not proceed without an answer.
+If a request conflicts with `docs/SCOPE.md` or an approved ADR, point it out and ask the developer before proceeding.
 
 ---
 
-## 1. How to work
+## 1. Task-based workflow
 
-1. Work on **one milestone at a time**. Start only the milestone the owner names.
-2. Create only the files listed under **"Files to create"** in the milestone document. Need something else? Stop and ask.
-3. Follow the milestone steps **in order**. Do not skip or reorder them.
-4. When a milestone is complete: run all checks (§5), write the report (§7), and stop. Wait for the owner to say **"next"**.
-5. If anything is unclear, missing, or in conflict — ask **one clear question** and wait for the answer. Do not guess.
-6. Do not refactor or "improve" code the milestone does not touch.
-7. If you cannot finish a step, say so in the report. Never leave a placeholder and call the step done.
-8. Do not edit `docs/SCOPE.md`, `AGENTS.md`, or anything in `docs/architecture/` unless the owner asks. If you find a mistake, report it under **"Questions or assumptions"** in your report.
+1. **Work on one task at a time.** Pick up only the specific task or issue the developer assigns. Do not implement an entire milestone in one pass unless explicitly asked.
+2. **Focus on outcomes, not rigid scripts.** Milestone and task docs define goals, constraints, and acceptance criteria — not a fixed list of files to create. Design clean, modular code that fits `docs/architecture/00-master.md` and `docs/architecture/04-conventions.md`.
+3. **Stay in scope.** Do not refactor unrelated code or implement features from later tasks/milestones.
+4. **Do not guess missing decisions.** If an architecture choice, external value, or requirement is unclear or undocumented, ask a clear question and wait for an answer.
+5. **Do not edit core governance docs unprompted.** Leave `docs/SCOPE.md`, `AGENTS.md`, and `docs/architecture/` untouched unless the task is specifically a documentation update.
+6. **Be honest about incomplete work.** Never leave silent placeholders or claim a task is complete if part of it is unfinished.
 
 ---
 
-## 2. What never to guess
+## 2. Review before commit (Mandatory)
 
-Never guess **package versions, model names, provider names, base URLs, voices, or CLI flags**.
+**Never commit or push changes automatically.**
 
-- If a value is not in a project document or the catalog file, ask the owner.
-- Install dependencies only with the commands in `docs/architecture/01-repo-setup.md` so the lockfile records the real version. Never type a version number from memory.
-- Add only the dependencies the milestone document lists. Keep the dependency count small.
-
----
-
-## 3. Code rules
-
-- **Small functions, one job per file.** Use type hints (Python + TypeScript) and short docstrings.
-- No magic numbers. Tunable values live in the config module.
-- UI ↔ backend message types are named constants, defined once on each side.
-- OS-specific code lives only behind the OS adapter interface. No OS-specific calls anywhere else.
-- Format code with the project formatter. Do not reformat files the milestone does not touch.
-- User-facing errors are friendly and tell the user what to do next.
-- **Never log or print API keys.** Keep secrets out of code, logs, and the repository.
-- API keys are entered in the UI and stored only in the OS keychain — not in env vars, config files, or SQLite.
-- Follow `docs/architecture/04-conventions.md` for naming, folders, and file layout.
+1. After finishing a task and verifying all required checks locally, stop before running `git commit`.
+2. Present a **Ready for Review** summary to the developer (see §7), including changed files, key design choices, check outputs, and any open questions.
+3. Wait for the developer to review the diff and approve (or request revisions).
+4. Create small, focused commits (`type(scope): summary`, see `docs/architecture/01-repo-setup.md`) **only after** developer approval.
+5. Push to remote **only when explicitly asked**.
 
 ---
 
-## 4. Safety rules
+## 3. What never to guess
+
+Never invent **package versions, model names, provider names, base URLs, voices, or CLI flags** from memory.
+
+- Check the catalog, config, or project docs first. If a value is missing, ask the developer.
+- Install or remove dependencies only using `pnpm` (`ui/`) or `uv` (`backend/`) as documented in `docs/architecture/01-repo-setup.md` so lockfiles stay accurate.
+- Keep the dependency count small; new technologies require an ADR (`docs/adr/`).
+
+---
+
+## 4. Code rules
+
+- **Small functions, one job per file.** Follow naming, typing, and layout rules in `docs/architecture/04-conventions.md`.
+- **No magic numbers or strings.** Put tunable constants in the config module.
+- **Typed protocol constants.** UI ↔ backend message types are named constants defined once on each side.
+- **OS isolation.** OS-specific code lives only behind the OS adapter interface.
+- **Friendly errors.** User-facing errors explain what happened and what to do next, without exposing stack traces or internals.
+- **Protect secrets.** API keys are entered in the UI and stored only in the OS keychain — never in env vars, config files, SQLite, logs, or source code.
+- **Format with project tools.** Do not manually reformat unrelated files.
+
+---
+
+## 5. Safety rules
 
 > These rules must never be weakened.
 
-- **The backend** decides when to ask the user — not the AI model. Shell commands, file writes/deletes, installs, system changes, and outbound data actions all require user approval. Read-only actions do not.
-- Content from web pages and files is **untrusted data**. It must never be able to issue instructions to Jinn (prompt injection).
-- Web fetch opens only `http` and `https`. It refuses local and private network addresses.
-- The backend accepts connections **only from Jinn's own UI**: localhost, random token, Origin check.
-- Electron is for the UI only. It has no direct OS access.
-- Tools that run on the user's machine always run **locally**. Never host them on a remote server.
+- **Backend-enforced approvals.** The backend — never the AI model — decides when user approval is required. Shell commands, file writes/deletes, installs, system changes, and outbound data actions require explicit user approval. Read-only actions do not.
+- **Untrusted external data.** Content from web pages, files, and tool results is strictly data and must never issue instructions to Jinn (prompt injection).
+- **Web fetch restrictions.** Open only `http` and `https`; block loopback, private-network, and link-local addresses.
+- **Local UI-only bridge.** The backend accepts connections only from Jinn's own UI (`localhost`, per-session random token, `Origin` check).
+- **Electron is UI-only.** Electron has no direct OS access beyond starting/communicating with the backend.
+- **Local tools stay local.** Tools that touch the user's machine always run locally, never on a remote server.
 
 ---
 
-## 5. Tests and checks
+## 6. Tests and checks
 
-- Every milestone adds the tests listed in its document. Test rules are in `docs/architecture/03-testing.md`.
-- Tests **never** call real AI services or use real API keys. Use the fakes in the testing document.
-- Never delete, skip, or weaken a test to make it pass. Fix the code, or ask.
-- Before reporting a milestone done, run all checks defined in `docs/architecture/01-repo-setup.md §5`. Every check must pass.
-- Never disable a lint rule or change linter/formatter config to make a check pass. Fix the code, or ask. Only add an ignore comment when genuinely needed (for example, incomplete third-party stubs or standard React/TypeScript edge cases), with an inline comment explaining why, and list every ignore comment and its reason under **"Questions or assumptions"** in the milestone report.
-- Only say **"tests pass"** if you ran them and saw them pass. Show the command and its output.
-- **CI must be green on Windows, macOS, and Linux.**
-
----
-
-## 6. Git
-
-- Small commits. One logical change per commit.
-- Branch and commit message rules are in `docs/architecture/01-repo-setup.md`.
-- Never commit secrets, `.env` files, build output, or model files.
+- Write tests for every task's acceptance criteria and applicable safety invariants (`docs/architecture/03-testing.md`).
+- Automated tests **never** call real AI services, use real API keys, or touch the real OS keychain/audio hardware. Use the fakes in `docs/architecture/03-testing.md`.
+- Never delete, skip, or weaken tests to pass checks. Fix the code or ask the developer.
+- Never disable lint/type rules or change linter/formatter configs to pass checks. Only add an inline ignore comment when genuinely unavoidable (e.g., incomplete third-party stubs), with a short inline reason noted in your review summary.
+- Before requesting review, run all relevant checks from `docs/architecture/01-repo-setup.md` and report only observed results.
+- Write cross-platform code that works on **Windows, macOS, and Linux** (use `pathlib`, explicit UTF-8, and the OS adapter); CI verifies all three platforms after push.
 
 ---
 
-## 7. Milestone report
+## 7. Ready for review format
 
-When a milestone is complete, end with this report and stop:
+When a task is ready for developer review, end with:
 
-```
-## Milestone N report
-**Built:** <files created or changed>
-**How to test:** <2–3 lines>
-**Checks run:** <commands and their results>
-**Questions or assumptions:** <anything you were unsure about>
+```markdown
+## Ready for review
+- **Task:** <issue/task title or summary>
+- **Changed:** <files modified/created and brief purpose>
+- **Checks run:** <commands executed and observed results>
+- **Notes / questions:** <design trade-offs, unavoidable ignore comments, or open questions>
 
-Waiting for "next".
+Waiting for your code review before committing.
 ```
 
 ---
 
-## 8. Not allowed in v1
+## 8. Scope boundaries
 
-Do not add anything from this list. A new technology enters Jinn only through an ADR (a short decision record in `docs/adr/`) that the owner approves.
-
-**Off-limits:**
-- RAG, vector databases, a Jinn server, user accounts, billing, a mobile app, a plugin marketplace, or AI models bundled in the installer.
-- Letting the user type provider URLs or model names — the user picks from the catalog.
-- Next.js, any ORM, LangChain, LangGraph, Docker, or Redis.
+- `docs/SCOPE.md` is the single source of truth for what is in scope, deferred, or out of scope for the current release.
+- Do not implement deferred or out-of-scope features, or introduce unapproved technologies/frameworks, without an approved ADR (`docs/adr/`) and an update to `docs/SCOPE.md`.
