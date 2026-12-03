@@ -14,8 +14,8 @@
 
 ---
 
-> NOTE - 
-> Jinn v1 is currently under active development and is not yet ready for end-user use. The project is open to contributors — see [Contributing](#contributing) below to get involved.
+> NOTE -
+> Jinn is currently under active development and is not yet ready for end-user use. The project is open to contributors — see [Contributing](#contributing) below to get involved.
 
 ---
 
@@ -50,12 +50,12 @@ Safety in Jinn is enforced by the **backend**, not by the AI model:
 
 Jinn separates the desktop UI, backend agent loop, safety gate, MCP tool servers, storage, and OS-specific adapters behind explicit interfaces:
 
-- **Desktop UI:** Electron + React + TypeScript (Vite, managed with `pnpm`)
-- **Backend & Agent:** Python + FastAPI (managed with `uv`)
+- **Desktop UI:** Electron + React + TypeScript (Vite, Tailwind CSS, managed with `pnpm`)
+- **Backend & Agent:** Python + FastAPI (`openai` SDK, managed with `uv`)
 - **Tool Protocol:** Official MCP Python SDK over `stdio`
 - **Storage & Secrets:** SQLite (plain SQL) + OS keychain via `keyring`
 - **Speech & Audio:** `sounddevice`, `faster-whisper`, and `kokoro-onnx`
-- **Quality & CI:** Prettier, ESLint, TypeScript, Vitest, Ruff, pyright, pytest, and GitHub Actions with Gitleaks
+- **Quality & CI:** Prettier, ESLint, TypeScript, Vitest, React Testing Library, Ruff, pyright, pytest, and GitHub Actions with Gitleaks
 
 For the full system design and decision records, see [docs/architecture/00-master.md](docs/architecture/00-master.md) and [docs/adr/](docs/adr/).
 
@@ -71,12 +71,13 @@ Prerequisites, installation steps, and local check commands for `ui/` and `backe
 
 | Document | What it covers |
 | --- | --- |
-| [docs/SCOPE.md](docs/SCOPE.md) | Product scope, features, safety guarantees, and build order |
-| [docs/architecture/00-master.md](docs/architecture/00-master.md) | System overview, component map, and structure rules |
+| [docs/SCOPE.md](docs/SCOPE.md) | Product scope, features, and safety guarantees |
+| [docs/architecture/00-master.md](docs/architecture/00-master.md) | System overview, pluggable interfaces, structure rules, and delivery roadmap |
 | [docs/architecture/01-repo-setup.md](docs/architecture/01-repo-setup.md) | Prerequisites, setup, checks, and Git/PR workflow |
 | [docs/architecture/02-ci-cd.md](docs/architecture/02-ci-cd.md) | Three-OS CI pipeline and secret scanning |
 | [docs/architecture/03-testing.md](docs/architecture/03-testing.md) | Test strategy, fakes, and safety tests |
 | [docs/architecture/04-conventions.md](docs/architecture/04-conventions.md) | Coding conventions, naming, typing, and error handling |
+| [docs/milestones/](docs/milestones/) | Milestone scopes split into issue-ready tasks |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding assistants |
 
 ---
@@ -85,7 +86,7 @@ Prerequisites, installation steps, and local check commands for `ui/` and `backe
 
 Contributions are welcome — from new features and bug fixes to tests and documentation improvements.
 
-- **Start with the scope:** Read [docs/SCOPE.md](docs/SCOPE.md) and [docs/adr/](docs/adr/) before proposing new features or technologies.
+- **Start with the scope:** Read [docs/SCOPE.md](docs/SCOPE.md).
 - **Follow the workflow:** Use the branch, commit, and check guidelines in [docs/architecture/01-repo-setup.md](docs/architecture/01-repo-setup.md) and the coding standards in [docs/architecture/04-conventions.md](docs/architecture/04-conventions.md).
 - **Open a pull request:** Ensure all `ui/` and `backend/` checks pass locally, then open a pull request against `main`.
 
