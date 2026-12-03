@@ -93,8 +93,10 @@ Approved technologies are recorded in `docs/adr/`. Changing or adding a core dep
 |---|---|---|
 | Desktop shell | **Electron** | UI only — no direct OS access. Starts the backend as a child process. |
 | UI framework | **React + TypeScript**, built with **Vite** | |
+| UI styling & state | **Tailwind CSS** + React built-in state | Component-local state first; avoid global state unless needed. |
 | Backend | **Python + FastAPI** | |
-| UI ↔ backend link | **WebSocket on localhost** | Token and Origin check — see `05-protocol.md` |
+| LLM client | **`openai` Python SDK** (`AsyncOpenAI`) | Used inside `OpenAICompatProvider` behind `LLMProvider`. |
+| UI ↔ backend link | **WebSocket on localhost** | Token and Origin check (`127.0.0.1:0`, token via stdin) — see `05-protocol.md`. |
 | Tool protocol | **MCP, official Python SDK** | Backend is the MCP client. Built-in servers use stdio. |
 | Built-in tool servers | **Python programs, bundled with Jinn** | Work identically across Windows, macOS, and Linux without Bash or PowerShell. |
 | Agent loop | **Custom thin loop** | No agent framework (LangChain, LangGraph, etc.) |
@@ -107,8 +109,8 @@ Approved technologies are recorded in `docs/adr/`. Changing or adding a core dep
 | TypeScript lint + format | **ESLint + Prettier** | ESLint configured to not conflict with Prettier. |
 | Python lint + format | **Ruff** | |
 | Python type checker | **pyright** | Stricter than mypy. Strong FastAPI/Pydantic/async support. |
-| TypeScript tests | **Vitest** | |
-| Python tests | **pytest** | |
+| TypeScript tests | **Vitest** + **`@testing-library/react`** (`jsdom`) | |
+| Python tests | **pytest** + **`pytest-asyncio`** | |
 | CI | **GitHub Actions** | See `02-ci-cd.md` |
 | Keychain | **keyring** | Cross-platform native OS keychain (Windows Credential Locker, macOS Keychain, Linux Secret Service). |
 

@@ -1,101 +1,98 @@
-# Repo setup — Jinn
+# Repo Setup — Jinn
 
-> This document describes **how the Jinn repository is set up**: root files, package managers, lockfiles, branch and commit rules, and the exact install, format, lint, type-check, and test commands.
+> This document describes **how the Jinn repository is set up**: root files, package managers, lockfiles, branch and commit rules, and the install, format, lint, type-check, and test commands.
 >
-> **What Jinn does** (features, scope, build order) is in `docs/SCOPE.md`. **How Jinn is built** (tech stack, folder layout) is in `docs/architecture/00-master.md`. **Rules for AI coding assistants** are in `AGENTS.md`.
+> - **What Jinn does** (product scope and safety invariants): `docs/SCOPE.md`
+> - **How Jinn is built** (system overview, pluggable interfaces, delivery roadmap): `docs/architecture/00-master.md`
+> - **Rules for AI coding assistants**: `AGENTS.md`
 >
-> This document is the **only place** for install, format, lint, type-check, and test commands. Other documents link here and do not repeat them.
+> This document is the **single place** for install, format, lint, type-check, and test commands. Other documents link here instead of repeating them.
 
 ---
 
-## 1. Values only the owner supplies
+## 1. Pinned environment values
 
-Never guess these values. If a value below is empty when a milestone needs it, stop and ask the owner.
+Never invent these values from memory. Keep version numbers in one primary place so updates never drift out of sync:
 
-| Value | Used for | Where it is recorded | Value |
-| --- | --- | --- | --- |
-| Python version | Backend development and CI | `backend/.python-version` | 3.12 |
-| Node.js version | UI development and CI | `ui/.nvmrc` | 24 |
-| GitHub repository URL | `README.md`, CI badges | `README.md` | https://github.com/rustom-yadav/Jinn |
+| Value | Used for | Where it lives | Current value |
+|---|---|---|---|
+| Python version | Backend development and CI | `backend/.python-version` (mirrored in `requires-python` inside `backend/pyproject.toml`) | `3.12` |
+| Node.js version | UI development and CI | `ui/.nvmrc` | `24` |
+| pnpm version | UI package manager | `ui/package.json` (`packageManager`) | `12.23.0` |
+| uv version | Backend package manager | `backend/pyproject.toml` (`[tool.uv].required-version`) | `>=0.13.10` |
+| GitHub repository URL | `README.md`, CI badges | `README.md` | `https://github.com/rustom-yadav/Jinn` |
 | Official AGPL-3.0 licence text | `LICENSE` file | `LICENSE` | Provided |
 
-Keep each version number in one primary place so updates never go out of sync:
-
-- **Python** lives in `backend/.python-version` (also repeated in `requires-python` inside `backend/pyproject.toml` because `uv` requires it).
-- **Node.js** lives in `ui/.nvmrc`.
-- **pnpm** and **uv** live in `ci.yml` (`02-ci-cd.md` §2); `pnpm` is also repeated in `packageManager` inside `ui/package.json` for Corepack.
-
-CI reads from these files rather than duplicating the numbers. Whenever you update a version, update both places if it has a tool-required copy.
+CI reads directly from these files rather than duplicating version numbers. Whenever you update a primary version file, update its tool-required mirror if one exists.
 
 ---
 
 ## 2. Tools on the developer machine
 
 | Tool | Used for |
-| --- | --- |
+|---|---|
 | Git | Version control |
 | Node.js | Runs the UI tools. Version comes from `ui/.nvmrc`. |
 | pnpm | UI package manager |
-| uv | Backend package manager. It also installs and manages the Python version from `backend/.python-version`. |
+| uv | Backend package manager. Installs and manages the Python version from `backend/.python-version`. |
 
-Development works identically on **Windows, macOS, and Linux** — every command in this document is the same across all three. Run each command on its own line (do not join commands with `&&`, because older shells such as Windows PowerShell 5.1 do not support it).
+Development works identically on **Windows, macOS, and Linux** — every command in this document is the same across all three. Run each command on its own line (do not chain commands with `&&`, because older shells such as Windows PowerShell 5.1 do not support it).
 
-Docker, Redis, and a database server are **not** needed. Do not install them.
+Docker, Redis, and external database servers are **not** used.
 
 ---
 
 ## 3. Files at the repository root
 
-The root has exactly the files listed in `00-master.md` §6. It has **no** `package.json` and no Python project file. `ui/` and `backend/` are two separate projects.
+The root contains the shared project files listed in `00-master.md` §6. There is **no** root `package.json` and no root Python project file — `ui/` and `backend/` are independent projects.
 
 | File | What it holds |
-| --- | --- |
-| `AGENTS.md` | Rules for AI coding assistants. Only the owner edits it. |
-| `README.md` | One short paragraph on what Jinn is, a CI status badge (using the repository URL from §1), a link to `docs/SCOPE.md`, a link to this document for setup and checks, and the licence name. |
-| `LICENSE` | The AGPL-3.0 text, supplied by the owner (see §1). |
-| `.gitignore` | Files Git must never track. See below. |
-| `.gitattributes` | Forces LF line endings on every text file: `* text=auto eol=lf`. This keeps files identical on Windows, macOS, and Linux. |
-| `.editorconfig` | UTF-8, LF line endings, a final newline, no trailing spaces (except `.md` files, where `trim_trailing_whitespace = false` preserves Markdown line breaks). Indent is 2 spaces for all files and 4 spaces for `.py` files. |
-| `.github/workflows/` | GitHub Actions files. See `02-ci-cd.md`. |
-| `.github/pull_request_template.md` | Pull request template used for milestone and fix PRs (see §6). |
+|---|---|
+| `AGENTS.md` | Working rules for AI coding assistants |
+| `README.md` | Project overview, CI badge, scope/architecture links, and licence |
+| `LICENSE` | Official AGPL-3.0 licence text |
+| `.gitignore` | Files Git must ignore (see below) |
+| `.gitattributes` | Forces LF line endings on text files (`* text=auto eol=lf`) for cross-OS consistency |
+| `.editorconfig` | UTF-8, LF, final newline, no trailing spaces (except `.md`), 2-space indent (4 spaces for `.py`) |
+| `.github/` | CI workflows (`workflows/`), issue templates (`ISSUE_TEMPLATE/`), and `pull_request_template.md` |
 
-### What `.gitignore` must cover
+### What `.gitignore` covers
 
 - Dependency folders: `node_modules/`, `.venv/`.
 - Build output: `dist/`, `build/`.
 - Tool caches: `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`.
 - Secrets: `.env` and `.env.*`.
-- Local model files (for example `models/`, `*.onnx`, `*.bin`, `*.gguf`) so test downloads inside the repo are never committed.
+- Local model files (e.g. `models/`, `*.onnx`, `*.bin`, `*.gguf`) so test downloads inside the repo are never committed.
 - Local databases and log files (`*.db`, `*.sqlite`, `*.log`).
-- Operating-system and editor files: `.DS_Store`, `Thumbs.db`, `.idea/`.
+- OS and editor files: `.DS_Store`, `Thumbs.db`, `.idea/`.
 
-Lockfiles are **never** ignored. Commit them.
+Lockfiles are **never** ignored. Always commit them.
 
 ---
 
 ## 4. Package managers and lockfiles
 
 | Project | Package manager | Dependency file | Lockfile |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | `ui/` | pnpm | `ui/package.json` | `ui/pnpm-lock.yaml` |
 | `backend/` | uv | `backend/pyproject.toml` | `backend/uv.lock` |
 
 ### Rules
 
-1. Add or remove a dependency **only** with the commands in the table below.
-2. **Never type a version number.** The command records the real version in the lockfile.
-3. **Never edit a lockfile by hand.**
-4. Add only the dependencies the active milestone document lists.
+1. Add or remove dependencies **only** with the commands below.
+2. **Never type dependency versions by hand.** Let the package manager record the exact version in the lockfile.
+3. **Never edit a lockfile manually.**
+4. Keep dependencies minimal and aligned with `00-master.md` §3 and approved ADRs (`docs/adr/`).
 5. Commit the lockfile in the same commit as the dependency change.
-6. If a command changes the lockfile in a way you did not expect, stop and report it.
+6. If a command modifies a lockfile unexpectedly, inspect the diff before proceeding.
 
 ### Dependency commands
 
 Run UI commands inside `ui/`. Run backend commands inside `backend/`.
 
 | Action | UI (`ui/`) | Backend (`backend/`) |
-| --- | --- | --- |
-| Install everything from the lockfile (fresh clone and CI) | `pnpm install --frozen-lockfile` | `uv sync --locked` |
+|---|---|---|
+| Install from lockfile (fresh clone and CI) | `pnpm install --frozen-lockfile` | `uv sync --locked` |
 | Add a runtime dependency | `pnpm add <package>` | `uv add <package>` |
 | Add a development dependency | `pnpm add -D <package>` | `uv add --dev <package>` |
 | Remove a dependency | `pnpm remove <package>` | `uv remove <package>` |
@@ -104,85 +101,87 @@ Run UI commands inside `ui/`. Run backend commands inside `backend/`.
 
 ## 5. Format, lint, type-check, and test commands
 
-These are the four checks (plus a format-fix command). Run UI commands inside `ui/`. Run backend commands inside `backend/`.
+Run UI commands inside `ui/`. Run backend commands inside `backend/`.
 
 | Check | UI (`ui/`) | Backend (`backend/`) |
-| --- | --- | --- |
+|---|---|---|
 | Format — check only | `pnpm run format:check` | `uv run ruff format --check .` |
 | Format — fix | `pnpm run format` | `uv run ruff format .` |
 | Lint | `pnpm run lint` | `uv run ruff check .` |
 | Type check | `pnpm run typecheck` | `uv run pyright` |
 | Tests | `pnpm run test` | `uv run pytest` |
 
-The UI commands are scripts in `ui/package.json`. Each script runs one tool:
+The UI commands map to scripts in `ui/package.json`:
 
 | Script | Runs |
-| --- | --- |
+|---|---|
 | `format:check` | Prettier in check mode |
 | `format` | Prettier in write mode |
 | `lint` | ESLint |
-| `typecheck` | The TypeScript compiler with no output files |
-| `test` | Vitest, one run, no watch mode |
+| `typecheck` | TypeScript compiler (`tsc --noEmit`) |
+| `test` | Vitest (single run, no watch mode) |
 
-Tool configuration lives inside `ui/` and `backend/`. Ruff and pyright are configured in `backend/pyproject.toml`. The milestone document lists the exact config file paths.
+Tool configurations live inside `ui/` (`ui/eslint.config.mjs`, `ui/tsconfig.json`, `ui/.prettierignore`) and `backend/` (`backend/pyproject.toml`).
 
 ### What "all checks" means
 
-"All checks" means these four checks, on both `ui/` and `backend/`, in this order: format check, lint, type check, tests. Every one must pass. CI runs the same commands (see `02-ci-cd.md`).
+"All checks" means running format check, lint, type check, and tests (in that order) for every project area touched by your change (`ui/`, `backend/`, or both). Every check must pass before requesting review or opening a PR.
 
 ### When a check fails
 
-- Fix the code.
-- Do **not** disable a rule, add an ignore comment, or change the linter or formatter config.
+- Fix the underlying code.
+- Do **not** disable a lint/type rule or modify linter/formatter configs to silence a failure.
 - Do **not** delete, skip, or weaken a test.
-- If you cannot fix it, stop and ask the owner.
-- Only say "checks pass" if you ran them and saw them pass.
+- Only report checks as passing if you ran them after your final edit and observed them pass.
 
 ---
 
-## 6. Git rules
+## 6. Git workflow
 
 ### Branches
 
-- `main` is always green on Windows, macOS, and Linux. Nobody commits to it directly. The owner merges into it.
-- Milestone work happens on one branch per milestone, named `mN-short-name`. Example: `m0-bootstrap`.
-- Other branches: `docs/short-name` for documentation, `fix/short-name` for bug fixes.
-- Branch names are lowercase, with hyphens and no spaces.
-- Never force-push to `main`. Never rewrite history that is already pushed.
+- `main` stays green on Windows, macOS, and Linux. Nobody pushes directly to `main`; all changes land via pull requests.
+- Create focused branches from `main` for each task or fix using lowercase hyphenated names:
+  - `feat/<short-name>` for feature tasks
+  - `fix/<short-name>` for bug fixes
+  - `docs/<short-name>` for documentation updates
+  - `chore/<short-name>` or `refactor/<short-name>` for maintenance/refactors
+- Never force-push to `main` or rewrite pushed shared history.
 
 ### Commits
 
-- Small commits. One logical change per commit.
-- Message format: `type(scope): summary`. The scope is optional.
+- Keep commits small and focused — one logical change per commit.
+- Message format: `type(scope): summary` (scope is optional).
 - Allowed types: `feat`, `fix`, `docs`, `test`, `chore`, `ci`, `refactor`.
-- Common scopes: `ui`, `backend`, `docs`, `repo`.
-- The summary is lowercase, in the imperative mood, at most 72 characters, with no full stop at the end.
+- Common scopes: `ui`, `backend`, `docs`, `repo`, `agents`, `scope`, `arch`.
+- Summary must be lowercase, imperative mood, at most **72 characters**, with no trailing period.
 - Examples:
   - `chore(repo): add editorconfig and gitattributes`
   - `ci: add three-OS test matrix`
   - `feat(backend): stream tokens over websocket`
-- Never commit secrets, `.env` files, build output, or model files.
+- **AI coding assistants:** never commit or push automatically — present changes for developer code review first (`AGENTS.md` §2).
+- Never commit secrets, `.env` files, build outputs, or model weights.
 
 ### Pull requests
 
-- Every pull request uses `.github/pull_request_template.md`, with sections for: a short summary, the milestone or issue, the checks run (§5), and a short checklist (small commits, no secrets, all checks pass).
-- Each milestone ends with one pull request from its branch into `main`. After the milestone report, the owner opens the pull request and merges it (the AI assistant only pushes the milestone branch).
-- CI must be green on all three operating systems before the owner merges.
-- The merge keeps the milestone's small commits. Do not squash them.
-- After the milestone report, wait for the owner to say "next" (see `AGENTS.md`).
+- Keep PRs small and task-scoped (typically one task or GitHub issue targeting `main`).
+- Use `.github/pull_request_template.md` and link the related issue or milestone.
+- Run all relevant local checks (§5) before opening or updating a PR.
+- CI (`CI OK`) must pass before a maintainer merges the PR.
+- Prefer preserving clean, small commits rather than squashing unrelated work together.
 
 ---
 
 ## 7. First-time setup after cloning
 
-1. Install the tools in §2.
-2. Open a terminal in `ui/` and run `pnpm install --frozen-lockfile`.
-3. Open a terminal in `backend/` and run `uv sync --locked`.
-4. Run all checks (§5). On a fresh clone, every check must pass.
+1. Install the tools in §2 (`Git`, `Node.js`, `pnpm`, `uv`).
+2. Inside `ui/`, run `pnpm install --frozen-lockfile`.
+3. Inside `backend/`, run `uv sync --locked`.
+4. Run all checks (§5) in both `ui/` and `backend/` to verify your local environment.
 
 ---
 
 ## 8. Changing this document
 
-- Only the owner changes a command, a branch rule, or a commit rule here.
-- If a command in this document fails, stop and report it under "Questions or assumptions" in the milestone report. Do not try a different command.
+- Changes to setup commands, branch conventions, or commit rules require maintainer review.
+- If a documented command fails on your platform, report the exact command and error in your review summary or an issue rather than silently altering the workflow.
