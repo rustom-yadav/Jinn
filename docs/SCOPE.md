@@ -1,10 +1,12 @@
 # Jinn — Project Scope
 
-> This document defines **what Jinn is**, what it does, and what it does not do.
-> Every point here is a product decision. Only the owner changes it.
+> **Target Release:** `v1.0` | **Status:** `Active`
 >
-> **How Jinn is built** (tech stack, libraries, folder structure) is in `docs/architecture/00-master.md`.
-> **Rules for AI coding assistants** are in `AGENTS.md`.
+> This document defines **what Jinn is**, what is in scope for the current release, and its non-negotiable safety rules.
+> Changes to scope or core technology choices require a proposal and maintainer approval via an ADR (`docs/adr/`).
+>
+> - **How Jinn is built** (architecture, tech stack, folder layout, delivery roadmap): `docs/architecture/00-master.md`
+> - **Rules for AI coding assistants**: `AGENTS.md`
 
 ---
 
@@ -12,17 +14,18 @@
 
 | Term | Meaning |
 |---|---|
-| **Owner** | The person who leads the project and decides what is in scope. |
+| **Maintainer** | A project maintainer who reviews PRs and approves scope or ADR changes. |
+| **Contributor** | Any developer (human or AI-assisted) writing code, tests, or docs for Jinn. |
 | **UI** | The desktop window the user sees and interacts with. |
-| **Backend** | The program that runs on the user's computer alongside the window. It contains the agent. |
-| **Agent** | The code that sends the user's message to the LLM, runs tools, and streams the answer back. |
-| **LLM** | The large language model that thinks and answers. Jinn does not bundle one. |
+| **Backend** | The local service running alongside the UI that hosts the agent loop. |
+| **Agent** | The code that sends user messages to the LLM, runs tools, and streams responses back. |
+| **LLM** | The large language model that reasons and responds. Jinn does not bundle one. |
 | **STT** | Speech-to-text — converts the user's voice to text. |
 | **TTS** | Text-to-speech — speaks Jinn's answer aloud. |
-| **MCP** | Model Context Protocol — the standard Jinn uses to call tools. |
-| **Tool server** | A small program that offers one or more MCP tools (e.g. "run a shell command"). |
-| **Catalog** | The data file that lists every AI provider and model Jinn supports. |
-| **ADR** | Architecture Decision Record — a short note explaining one important technical decision. |
+| **MCP** | Model Context Protocol — the standard Jinn uses to invoke tools. |
+| **Tool server** | A small standalone program that exposes one or more MCP tools (e.g. shell execution). |
+| **Catalog** | The bundled data file listing supported AI providers and models. |
+| **ADR** | Architecture Decision Record — a short record explaining an important technical decision. |
 
 ---
 
@@ -40,7 +43,7 @@ The name comes from the genie in Aladdin.
 
 - Jinn targets **Windows, macOS, and Linux** from the start.
 - Contributors can develop and run manual tests on any of the three operating systems.
-- CI runs on all three operating systems from the first commit, so every milestone is verified everywhere.
+- CI runs on all three operating systems on every push so every change is verified everywhere.
 
 ---
 
@@ -55,9 +58,9 @@ The name comes from the genie in Aladdin.
 - Jinn streams its answer token by token as text.
 - The user can turn on a **speak button** to also hear the answer aloud. The button is off by default. Text always streams regardless of the button state.
 
-**Language:** English only in v1. The voice features are designed to support additional languages (such as Hindi) in a later version.
+**Language:** English only in the current release. The voice features are designed to support additional languages (such as Hindi) in a future release.
 
-**Window:** A standard app window in v1.
+**Window:** A standard desktop app window.
 
 **Chat history** is saved locally (see §7).
 
@@ -65,7 +68,7 @@ The name comes from the genie in Aladdin.
 
 ## 4. Features
 
-**v1 — must have**
+**In Scope**
 
 - Streaming text chat with the AI source the user chose.
 - Voice input (STT) and voice output (TTS).
@@ -74,9 +77,9 @@ The name comes from the genie in Aladdin.
 - Local chat history with a chat list, "New chat", and delete.
 - The safety layer (see §8).
 
-**Later — v2 and beyond**
+**Deferred (Future Releases)**
 
-- Retrieval-augmented generation (RAG) with a local vector store.
+- Retrieval-augmented generation (RAG) with a local or cloud vector store.
 - Jinn cloud services: a database, user accounts, billing, and Jinn's own AI subscription.
 - More AI providers added to the catalog as they are tested.
 - Screen understanding and mouse/keyboard control (computer use).
@@ -85,14 +88,15 @@ The name comes from the genie in Aladdin.
 - Additional voice languages (Hindi, Hinglish).
 - "Always allow" choices for tool approvals.
 - More web search adapters.
+- Remote tool servers (only for internet-only tools).
+- Free-form custom model names and unverified local model discovery (with real-time tool-calling compatibility checks and warnings).
 
-**Not planned**
+**Out of Scope (Non-Goals)**
 
 - A mobile app.
 - Multi-user support.
 - A plugin marketplace.
 - AI models bundled in the installer.
-- Letting the user type a provider URL or model name — the user always picks from the catalog.
 
 ---
 
@@ -100,7 +104,13 @@ The name comes from the genie in Aladdin.
 
 Jinn needs three AI capabilities: an LLM, STT, and TTS.
 
-**v1 supports two provider types:**
+**Pluggable, provider-agnostic design**
+
+- Jinn's core agent is **provider-agnostic**. Every external capability (**LLM, STT, TTS, storage, memory, web search**) sits behind a clean plug-in/plug-out interface so providers or implementations can be swapped or extended without rewriting the core loop or UI.
+- Adding a new provider that uses an already-supported API style is a **catalog update**, not a code change.
+- Supporting a new API family later only requires plugging in a new adapter behind the existing capability interface.
+
+**Supported provider types:**
 
 | Capability | Cloud option | Local option |
 |---|---|---|
@@ -108,18 +118,21 @@ Jinn needs three AI capabilities: an LLM, STT, and TTS.
 | STT | OpenAI | A local model (details in `docs/architecture/`) |
 | TTS | OpenAI | A local model (details in `docs/architecture/`) |
 
-The user never types a provider URL or model name. The app shows only the options it supports.
+**How users configure providers, URLs, and models:**
+
+- The user selects a **provider** from the supported catalog list (never an SDK — Jinn selects the matching adapter automatically).
+- Each provider comes with a pre-filled **default base URL** from the catalog, which the user can optionally override during setup or in Settings (validated to `https://`, or `http://localhost` / `127.0.0.1` for local servers).
+- The user selects a **model** from the curated catalog list (tested for compatibility and tool calling). Free-form typed model names and unverified local Ollama model discovery — along with real-time tool-calling compatibility checks and warnings — are deferred to a future release.
 
 **The catalog**
 
 - One data file — the **catalog** — lists every supported provider and model. It ships inside the app.
-- A provider or model enters the catalog only after the owner has researched and tested it (including tool calling for LLMs).
-- Adding a new provider that uses the same API style as an existing one is a catalog update, not a code change.
-- In a later version, the catalog will be served from Jinn's own server. Because it controls where API keys are sent, a remote catalog must be signed.
+- A provider or model enters the catalog only after it has been researched and tested (including tool calling for LLMs) and approved by maintainers.
+- In a future release, the catalog may be served from Jinn's own server. Because it controls where API keys are sent, a remote catalog must be signed.
 
 **Ollama**
 
-- Jinn connects to Ollama running on the same machine at its default address.
+- Jinn connects to Ollama running locally on the same machine at its default `localhost` address.
 - If the chosen model has not been downloaded yet, Jinn shows the exact command to pull it.
 
 **API keys**
@@ -148,11 +161,11 @@ The user never types a provider URL or model name. The app shows only the option
 
 - All tool use goes through **MCP**. There is no custom tool-calling code.
 - **Built-in tools** ship with Jinn and work identically on Windows, macOS, and Linux. They need no extra software for the user to install.
-- Built-in tools in v1: shell, files and folders, system information, clipboard, web search, and web fetch.
+- Built-in tools: shell, files and folders, system information, clipboard, web search, and web fetch.
 - The user can add third-party tool servers manually. They run with the user's own permissions (see §8).
 - **Web search** requires a search API key that the user provides. If no key is set, web search is off and Jinn tells the user how to enable it.
 - **Web fetch** (reading a web page) requires no key. Jinn fetches and converts the page to plain text itself.
-- Tools that run on the user's machine always run locally. Remote tool servers are planned for v2 and only for tools that need nothing but the internet.
+- Tools that touch the user's machine always run locally. Remote tool servers are deferred to a future release and only for tools that need nothing but the internet.
 
 ---
 
@@ -163,16 +176,16 @@ The user never types a provider URL or model name. The app shows only the option
 - **API keys** are stored only in the OS keychain (see §5).
 - **The catalog** is a data file bundled with the app.
 - Nothing leaves the user's machine except calls to the AI providers and services the user has configured.
-- RAG is not part of v1. The agent is designed so RAG can be added in v2 without changing it.
+- RAG is deferred; the agent is designed behind a memory interface so it can be added later without changing the core loop.
 
 ---
 
 ## 8. Safety and privacy
 
-> These are non-negotiable requirements. They apply to every milestone.
+> These are non-negotiable requirements. They apply to every task and milestone.
 
 - **User approval is required** before every shell command, file write or delete, install, system settings change, and any action that sends data out. Read-only actions run without asking. The backend enforces this — not the AI model.
-- **Tool hints are advisory only.** Third-party tool servers are untrusted and run with the user's permissions. The user adds them manually and sees a clear warning. There is no marketplace in v1.
+- **Tool hints are advisory only.** Third-party tool servers are untrusted and run with the user's permissions. The user adds them manually and sees a clear warning. There is no plugin marketplace.
 - **Content from the web and from files is untrusted data.** It must never be able to issue instructions to Jinn (prompt injection).
 - **Web fetch** opens only `http` and `https`. It refuses local and private network addresses.
 - **The backend accepts connections only from Jinn's own UI** (localhost, random token, Origin check).
@@ -196,22 +209,9 @@ Jinn must stay light. It is designed for everyday laptops, not high-end machines
 
 ---
 
-## 10. Build order
+## 10. Delivery roadmap
 
-Each milestone is described in its own document under `docs/milestones/`.
-
-| M | Name | Delivers |
-|---|---|---|
-| 0 | **Bootstrap** | Repo, CI on all three OSes, lockfiles, placeholder tests. No app features. |
-| 1 | **Walking skeleton** | A window connected to the backend with streaming text chat and one API key stored in the keychain. |
-| 2 | **AI sources** | Catalog file, first-run setup, full Settings for both provider types, and the quick test. |
-| 3 | **Chat history** | Local chat storage with a list, "New chat", and delete. |
-| 4 | **MCP + shell** | MCP client in the backend, shell tool, and the user-approval flow. |
-| 5 | **More tools** | Files, system info, clipboard, web search, and web fetch. |
-| 6 | **Speech to text** | Microphone input with pause detection and transcription. |
-| 7 | **Text to speech** | Spoken answers while the speak button is on. |
-| 8 | **Installer** | Installer builds for Windows, macOS, and Linux in CI. |
-| 9 | **Hardening** | Safety review and performance measurement. |
+The milestone sequence, dependencies, and engineering breakdown for delivering this scope live in `docs/architecture/00-master.md` §8. Each milestone is split into issue-ready tasks under `docs/milestones/`.
 
 ---
 
@@ -221,15 +221,15 @@ Jinn stays simple. A technology enters Jinn only if:
 
 1. A real requirement needs it.
 2. A simpler option was considered.
-3. The answer to "why this?" is written in two or three sentences in an ADR that the owner approves.
+3. The answer to "why this?" is written in two or three sentences in an approved ADR (`docs/adr/`).
 
 A technology that fails this test stays out.
 
 ---
 
-## 12. Licence
+## 12. Licence and distribution
 
 Jinn is open source under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
 
-- v1 ships as unsigned installers for Windows, macOS, and Linux used by the owner and a small group of testers.
-- The public release, code signing, and auto-update are planned after the hardening milestone.
+- Initial releases ship as unsigned installers for Windows, macOS, and Linux for testing.
+- Public release distribution, code signing, and auto-update are planned after the hardening milestone.

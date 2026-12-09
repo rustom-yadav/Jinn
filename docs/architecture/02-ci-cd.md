@@ -1,176 +1,122 @@
 # CI/CD — Jinn
 
-> This document describes **how Jinn's continuous integration (CI) runs**: when it runs, which jobs it has, which operating systems it covers, and what it must check.
+> This document describes **how Jinn's continuous integration (CI) runs**: triggers, jobs, operating-system coverage, action pinning, and security guarantees.
 >
-> **What Jinn does** (features, scope, build order) is in `docs/SCOPE.md`. **How Jinn is built** (tech stack, folder layout) is in `docs/architecture/00-master.md`. **Install, format, lint, type-check, and test commands** are in `docs/architecture/01-repo-setup.md`. This document does not repeat them. **Rules for AI coding assistants** are in `AGENTS.md`.
+> - **What Jinn does** (product scope and safety invariants): `docs/SCOPE.md`
+> - **How Jinn is built**: `docs/architecture/00-master.md`
+> - **Install, format, lint, type-check, and test commands**: `docs/architecture/01-repo-setup.md` (not repeated here)
+> - **Rules for AI coding assistants**: `AGENTS.md`
 
 ---
 
-## 1. What CI must guarantee
+## 1. What CI guarantees
 
-1. Every push is built and tested on **Windows, macOS, and Linux**, from the first commit (`docs/SCOPE.md` §2).
-2. CI runs the same commands as the developer. It uses only the commands in `01-repo-setup.md` §4 and §5.
-3. CI never uses real API keys or real AI services. Tests use the fakes described in `03-testing.md`.
-4. Every push is scanned for secrets.
-5. CI installs dependencies only from the lockfiles. It never changes a lockfile.
+1. Every pull request to `main` and every push to `main` is verified across **Windows, macOS, and Linux**.
+2. CI runs the exact same commands contributors run locally (`01-repo-setup.md` §4 and §5).
+3. CI never uses real API keys or real AI services; tests rely on the fakes in `03-testing.md`.
+4. Every run scans repository history for leaked secrets.
+5. CI installs strictly from lockfiles (`pnpm install --frozen-lockfile`, `uv sync --locked`).
 
 ---
 
-## 2. Values only the owner supplies
+## 2. Pinned actions and tool versions
 
-Never guess these values. If a value below is empty when a milestone needs it, stop and ask the owner.
+Tool versions are read from their primary project files (`ui/.nvmrc`, `ui/package.json`, `backend/.python-version`, `backend/pyproject.toml`). Never invent action SHAs from memory.
 
-| Value | Used for | Value |
-| --- | --- | --- |
-| pnpm version | The pnpm setup step in job `ui` | `12.23.0` |
-| uv version | The uv setup step in job `backend` | `0.13.10` |
-| Commit SHA for each action listed in §6 | Pinning the actions | See table below |
-| Secret scanning tool | Job `secrets` (§5.4) | `gitleaks/gitleaks-action` (`docs/adr/0019-secret-scanning-gitleaks.md`) |
-
-### Action commit SHAs
-
-| Action | Version | Commit SHA |
-| --- | --- | --- |
-| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
-| `actions/setup-node` | `v7.1.0` | `949feb2413d6458794dcd2491c4babbbce0c15c1` |
-| `pnpm/action-setup` | `v6.1.1` | `73e46992e05b19abd31f2f3c20e0e7370d762115` |
-| `astral-sh/setup-uv` | `v10.4.0` | `1db35dd8eee11c5894872e0b383ae6c406cf738d` |
-| `gitleaks/gitleaks-action` | `v3.0.0` | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` |
-
-In `ci.yml`, the pnpm version and the uv version are written **once**, in an `env` block at the top of the file. (`ui/package.json` also records the pnpm version in `packageManager` for Corepack; keep the two in step.) The Python version and the Node.js version are not here: CI reads them from the files named in `01-repo-setup.md` §1.
+| Action | Version | Pinned Commit SHA | Purpose |
+|---|---|---|---|
+| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | Repository checkout |
+| `dorny/paths-filter` | `v4.0.3` | `ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d` | Path-based UI/backend filtering |
+| `actions/setup-node` | `v7.1.0` | `949feb2413d6458794dcd2491c4babbbce0c15c1` | Node.js setup and pnpm store cache |
+| `pnpm/action-setup` | `v6.1.1` | `73e46992e05b19abd31f2f3c20e0e7370d762115` | pnpm setup (reads `ui/package.json`) |
+| `astral-sh/setup-uv` | `v10.4.0` | `1db35dd8eee11c5894872e0b383ae6c406cf738d` | uv setup and cache (manages Python version) |
+| `gitleaks/gitleaks-action` | `v3.0.0` | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` | Secret scanning |
 
 ---
 
 ## 3. Workflow files
 
 | File | What it does | Milestone |
-| --- | --- | --- |
-| `.github/workflows/ci.yml` | Format check, lint, type check, and tests on three operating systems, plus the secret scan | M0 |
-| Installer workflow | Installer builds | M8. Not defined yet — see §9. |
+|---|---|---|
+| `.github/workflows/ci.yml` | Change detection, lint, 3-OS test matrix, secret scan, and `CI OK` gate | M0 |
+| Installer workflow | Cross-platform installer builds | M9 (planned — see §8) |
 
-Do not create any other workflow file without asking the owner.
-
----
-
-## 4. When and how CI runs
-
-- **Trigger:** every push to any branch, and a manual run (`workflow_dispatch`). GitHub shows the result of the latest commit on the pull request, so no separate pull-request trigger is needed.
-- **New push:** a new push to the same branch cancels the older run of that branch.
-- **Permissions:** the workflow gets read-only access to the repository contents and nothing else.
-- **Timeout:** every job has `timeout-minutes: 20`. Raise it only with the owner's approval.
-- **Caching:** enabled for dependencies using the built-in caches of `actions/setup-node` (pnpm store) and `astral-sh/setup-uv` (uv cache), keyed on the lockfiles. Do not add `actions/cache` or cache custom directories without the owner's approval.
-- **Secrets:** v1 uses no repository secrets. CI never needs an API key.
+Adding new workflow files or changing CI triggers/permissions requires maintainer review.
 
 ---
 
-## 5. Jobs
+## 4. Triggers, permissions, and caching
 
-All three jobs live in `ci.yml`.
+- **Triggers:** `push` to `main`, `pull_request` targeting `main`, and manual `workflow_dispatch`.
+- **Concurrency:** New pushes cancel in-progress runs on PR/feature branches, but runs on `main` are never cancelled.
+- **Permissions:** Least privilege — workflow default is `contents: read` and `pull-requests: read` (only `secrets` adds `pull-requests: write` for PR annotations).
+- **Timeouts:** Explicit per-job `timeout-minutes` (5–20 minutes depending on job).
+- **Caching:** Uses built-in caches of `actions/setup-node` (`pnpm` store) and `astral-sh/setup-uv` (`uv` cache), keyed on lockfiles.
+- **Secrets:** CI uses no external API keys; only GitHub's built-in `GITHUB_TOKEN` is passed to Gitleaks.
 
-### 5.1 The operating-system matrix
+---
 
-Jobs `ui` and `backend` run once for each row:
+## 5. Jobs in `ci.yml`
+
+### 5.1 Change detection (`changes`)
+
+Runs on `ubuntu-latest` to skip unaffected `ui/` or `backend/` jobs when only docs or the other stack changed. Shared config changes (`.github/workflows/**`, `.editorconfig`, `.gitattributes`) and `workflow_dispatch` trigger both.
+
+### 5.2 Fast lint gates (`lint-ui`, `lint-backend`)
+
+Run first on `ubuntu-latest` before spawning 3-OS test matrices:
+- **`lint-ui`:** `pnpm install --frozen-lockfile`, `format:check`, `lint`, `typecheck` (in `ui/`).
+- **`lint-backend`:** `uv sync --locked`, `ruff format --check .`, `ruff check .` (in `backend/`).
+
+### 5.3 Three-OS test matrix (`test-ui`, `test-backend`)
+
+Run after their respective lint job passes, across:
 
 | System | Runner label |
-| --- | --- |
+|---|---|
 | Linux | `ubuntu-latest` |
 | Windows | `windows-latest` |
 | macOS | `macos-latest` |
 
-Turn `fail-fast` off. A failure on one system must not cancel the other two, so the owner sees all three results.
+`fail-fast` is `false` so failures on one OS never cancel the other two.
+- **`test-ui`:** `pnpm install --frozen-lockfile`, `pnpm run test`.
+- **`test-backend`:** `uv sync --locked`, `uv run pyright`, `uv run pytest`.
 
-### 5.2 Job `ui`
+### 5.4 Secret scanning (`secrets`)
 
-Steps, in this order:
+- Runs on `ubuntu-latest` on every event (`push`, `pull_request`, `workflow_dispatch`) with `fetch-depth: 0` (full Git history).
+- Runs `gitleaks/gitleaks-action`.
+- If Gitleaks reports a secret, remove it immediately, notify maintainers, and rotate the compromised key (rewriting or deleting in a later commit does not un-expose a pushed key).
 
-1. Check out the repository.
-2. Set up pnpm, with the version from §2.
-3. Set up Node.js with pnpm caching enabled (`cache: "pnpm"`, `cache-dependency-path: "ui/pnpm-lock.yaml"`). Read the version from `ui/.nvmrc`.
-4. Install dependencies from the lockfile (`01-repo-setup.md` §4, UI column).
-5. Format check.
-6. Lint.
-7. Type check.
-8. Tests.
+### 5.5 Required status gate (`ci-ok` / `CI OK`)
 
-Steps 5 to 8 use the UI column of `01-repo-setup.md` §5. Every `run` step uses `ui/` as its working directory.
-
-### 5.3 Job `backend`
-
-Steps, in this order:
-
-1. Check out the repository.
-2. Set up uv, with the version from §2 and dependency caching enabled (`enable-cache: true`, `cache-dependency-glob: "backend/uv.lock"`).
-3. Install dependencies from the lockfile (`01-repo-setup.md` §4, backend column). uv installs the Python version from `backend/.python-version` by itself, so there is no separate Python setup step.
-4. Format check.
-5. Lint.
-6. Type check.
-7. Tests.
-
-Steps 4 to 7 use the backend column of `01-repo-setup.md` §5. Every `run` step uses `backend/` as its working directory.
-
-### 5.4 Job `secrets`
-
-- Runs on Linux (`ubuntu-latest`) only.
-- Steps, in this order:
-  1. Check out the repository with `fetch-depth: 0` (full Git history).
-  2. Run `gitleaks/gitleaks-action` (pinned to the SHA in §2) with `env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` (GitHub's built-in automatic token — no repository secret needed on a personal repo).
-- The job fails if the tool finds a secret.
-- A failure here is a real leak. Remove the secret from the code and tell the owner. The owner must replace the key, because a secret that was pushed once stays in the Git history. Deleting it in a later commit is not enough.
+- Runs `if: always()` depending on `changes`, `lint-ui`, `lint-backend`, `test-ui`, `test-backend`, and `secrets`.
+- Fails if any upstream job failed or was cancelled, while allowing path-filtered skipped jobs to pass cleanly.
+- Branch protection on `main` requires `CI OK`.
 
 ---
 
 ## 6. Rules for actions and runners
 
-These are the only actions CI may use:
-
-| Action | Used in |
-| --- | --- |
-| `actions/checkout` | All jobs |
-| `actions/setup-node` | `ui` |
-| `pnpm/action-setup` | `ui` |
-| `astral-sh/setup-uv` | `backend` |
-| `gitleaks/gitleaks-action` | `secrets` |
-
-Adding any other action needs an ADR that the owner approves.
-
-- **Pin every action to a full commit SHA.** Write the human-readable version in a comment next to it. Never use a tag or a branch name. The SHAs come from the owner (§2). Never type one from memory.
-- Use only the runner labels in §5.1.
-- The `-latest` labels move to newer system versions over time. If CI breaks after such a move, report it to the owner. Do not change the label yourself.
+- **Pin every third-party action to a full commit SHA** with a human-readable version comment next to it. Never reference mutable tags or branch names.
+- Adding a new GitHub Action requires an ADR (`docs/adr/`) or explicit maintainer review.
+- Use only the documented `-latest` runner labels (§5.3). If an upstream runner image update breaks CI, open an issue or investigate cleanly rather than silently disabling checks.
 
 ---
 
-## 7. What differs between operating systems
+## 7. Cross-OS considerations
 
-- **One command per `run` step.** On the Windows runner, a failing command in the middle of a multi-line step can be missed. Do not chain commands with `&&` either (`01-repo-setup.md` §2).
-- **Line endings.** `.gitattributes` forces LF on every text file (`01-repo-setup.md` §3). Without it, the format check fails on Windows.
-- **Keychain.** The Linux runner has no OS keychain. Tests never use the real keychain on any system. They use the fake keychain (`03-testing.md`).
-- **Audio.** Runners have no microphone or speakers. Speech tests use fakes. If a later milestone needs a system package on a runner (for example, an audio library on Linux in M6), that milestone's document lists the install step, and the step is added to `ci.yml` in that milestone.
-
----
-
-## 8. Reading the results
-
-- **"CI is green"** means every job passed, on all three systems, on the latest commit of the branch.
-- An AI coding assistant cannot see CI results unless the owner shows them. After pushing, ask the owner to check the Actions tab for the branch. Never write "CI is green" unless you saw it.
-- **Branch protection on `main`** is a manual step for the owner in the GitHub settings. Require every job: `ui` and `backend` on all three systems, and `secrets`. GitHub lets you pick a required check only after the workflow has run once, so the owner does this after the first CI run in M0.
+- **One command per `run` step.** Do not chain commands with `&&` (`01-repo-setup.md` §2).
+- **Line endings.** `.gitattributes` enforces LF so Prettier checks do not fail on Windows.
+- **Keychain.** Linux CI runners have no desktop keychain; tests always use the fake keychain (`03-testing.md`).
+- **Audio.** Runners have no microphone or speaker hardware; speech tests always use fakes. Any system audio libraries required on runners in M7–M8 will be documented when those milestones are implemented.
 
 ---
 
-## 9. Installer builds (placeholder until M8)
+## 8. Installer builds (planned for M9)
 
-Two decisions are still open in `00-master.md` §3: the Python bundling tool and the installer tool. Each needs an ADR.
+Two open decisions in `00-master.md` §3 govern M9: the Python bundling approach and the installer packaging tool (each requires an approved ADR).
 
-What is already known:
-
-- M8 delivers installer builds for all three operating systems in CI (`docs/SCOPE.md` §10).
-- v1 ships unsigned installers for Windows, macOS, and Linux (`docs/SCOPE.md` §12).
-- Installer jobs follow the action and runner rules in §6.
-
-Do not create an installer job before the ADRs are approved. If M8 starts and this section is still a placeholder, stop and tell the owner. This section is completed after the ADRs are approved.
-
----
-
-## 10. Changing this document
-
-- Only the owner changes a trigger, a job, a runner label, or an action rule here.
-- If a CI step fails and you cannot fix the code, stop and report it under "Questions or assumptions" in the milestone report. Do not change the workflow to make a check pass.
+- M9 delivers cross-platform installer builds in CI (`00-master.md` §8).
+- Initial releases ship unsigned installers for testing (`docs/SCOPE.md` §12).
+- Installer workflows must follow the action pinning and runner rules in §6.

@@ -1,178 +1,152 @@
 # Testing — Jinn
 
-> This document describes **how Jinn is tested**: the test strategy, the fakes that replace real services, the safety tests that must always exist, and the minimum tests for each milestone.
+> This document describes **how Jinn is tested**: testing principles, fakes that replace real services, non-negotiable safety tests, and test expectations across milestones.
 >
-> **What Jinn does** (features, scope, build order) is in `docs/SCOPE.md`. **How Jinn is built** (tech stack, folder layout) is in `docs/architecture/00-master.md`. **The commands that run the tests** are in `docs/architecture/01-repo-setup.md` §5. This document does not repeat them. **Rules for AI coding assistants** are in `AGENTS.md`.
->
-> If a milestone document and this document disagree, the milestone document wins (see "Document priority" in `AGENTS.md`). Report the conflict to the owner.
+> - **What Jinn does** (product scope and safety invariants): `docs/SCOPE.md`
+> - **How Jinn is built**: `docs/architecture/00-master.md`
+> - **Commands that run tests**: `docs/architecture/01-repo-setup.md` §5 (not repeated here)
+> - **Rules for AI coding assistants**: `AGENTS.md`
 
 ---
 
 ## 1. Rules that never change
 
-1. Tests **never** call a real AI service and **never** use a real API key.
-2. Tests **never** write to the real OS keychain or the real app-data folder, and never use the real microphone or speakers. A test that did could overwrite the owner's real key or settings.
-3. Tests **never** download or load a real speech model or LLM.
-4. The only network a test may use is a fake server on `127.0.0.1` that the test itself starts (see §4).
-5. Never delete, skip, or weaken a test to make it pass. Fix the code, or ask the owner.
-6. Never mark a test as skipped or as expected to fail. If a test cannot run on one operating system, report it to the owner.
-7. If a test's expectation looks wrong, stop and ask the owner. Do not change the expectation yourself.
-8. Only say "tests pass" if you ran them locally and saw them pass. Show the command and its output. (For CI results, see `02-ci-cd.md` §8.)
-9. Every automatic test must pass on Windows, macOS, and Linux — run tests locally on your own machine before pushing, and GitHub Actions CI verifies all three operating systems on every push (`02-ci-cd.md` §5.1).
+1. Automated tests **never** call real AI services and **never** use real API keys.
+2. Automated tests **never** write to the real OS keychain or real app-data directory, and never access real microphone or speaker hardware.
+3. Automated tests **never** download or load real LLM or speech models.
+4. The only network an automated test may touch is an in-test fake server bound to `127.0.0.1` (see §4).
+5. Never delete, skip, or weaken a test to make checks pass. Fix the code or raise the conflict during review.
+6. Never mark tests as skipped or expected-to-fail to hide a platform issue; report platform-specific problems cleanly.
+7. Only report tests as passing when you ran them after your final edit and observed them pass.
+8. All automated tests must pass cross-platform on **Windows, macOS, and Linux** (verified locally on your OS and across all three in CI).
 
 ---
 
 ## 2. Where tests live
 
-| Project | Test folder | File names | Tool |
-| --- | --- | --- | --- |
+| Project | Test folder | Naming convention | Runner |
+|---|---|---|---|
 | `backend/` | `backend/tests/` | `test_<topic>.py` | pytest |
 | `ui/` | `ui/tests/` | `<topic>.test.ts` | Vitest |
 
-- Fakes live in `backend/tests/fakes/` and `ui/tests/fakes/`.
-- The test folders sit directly under the project folder. They do not depend on how the source folders are laid out (`06-backend-agent.md`, `07-ui.md`).
-- Each milestone document lists the exact test files to create.
-- There is **no coverage tool and no coverage target** in v1. A target number would be a guess, and a tool would be a new dependency.
+- Shared fakes live in `backend/tests/fakes/` and `ui/tests/fakes/`.
+- Place test files cleanly by feature or module to cover the active task's acceptance criteria and relevant safety invariants.
+- No coverage tool or percentage target is enforced in the current scope; focus on meaningful behavioral and safety coverage.
 
 ---
 
 ## 3. Kinds of tests
 
-| Kind | What it checks | What it uses |
-| --- | --- | --- |
-| Unit | One function or class. No network. No files outside a temp folder. | Plain inputs |
-| Component | Several backend parts together, for example the agent loop, the LLM interface, and the safety layer | The fakes in §4 |
-| Protocol | The WebSocket link: token, Origin, message types, streaming | The FastAPI test client |
-| UI logic | Message parsing and state handling in the UI | The fake backend connection (§4) |
-| Manual | What a person must see and hear: the window, voice, the installer | The owner or a contributor, locally |
+| Kind | What it verifies | Test doubles used |
+|---|---|---|
+| **Unit** | Single function or class; no network; filesystem limited to temp directories | Plain inputs |
+| **Component** | Multiple backend parts working together (e.g., agent loop + `LLMProvider` + safety layer) | Fakes (§4) |
+| **Protocol** | WebSocket handshake, token/Origin checks, message types, streaming events | FastAPI test client |
+| **UI logic & components** | Message parsing, approval/streaming state, and rendered React components | Fake backend connection (§4), `@testing-library/react` + `jsdom` |
+| **Manual** | Visual window behavior, real voice I/O, installer verification | Human developer locally |
 
-- There are **no end-to-end tests** that start the Electron window in v1. They would need a new tool, and a new tool needs an ADR.
-- Tests that render React components run only if `07-ui.md` adds the tools for them.
-- Manual tests are the "How to test" section of each milestone document. They add to the automatic tests. They never replace them.
-
-### Where tests run
-
-- **Automatic tests** (Unit, Component, Protocol, UI logic): develop and run tests **locally** on whichever supported OS you use (Windows, macOS, or Linux) before pushing. **GitHub Actions CI** runs the full suite across all three operating systems on every push (`02-ci-cd.md` §5.1), so no contributor needs all three OS machines locally.
-- **Manual tests**: run **locally by a human** on their own machine — never in CI.
+- Automated Electron UI window end-to-end tests are not part of the current test suite (would require an ADR).
+- Async Python tests use `pytest-asyncio`; React component rendering tests use `@testing-library/react` with `jsdom` under Vitest.
+- Manual checks complement automated tests — they never replace them.
 
 ---
 
 ## 4. Fakes
 
-A fake replaces **one** real thing. It lives in a tests folder. It behaves like the real thing through the same interface. A test can script it to fail.
+A fake replaces one external dependency behind its interface, lives in `tests/fakes/`, and supports scripted success and failure modes. Build each fake in the task/milestone that first needs it — do not build unused fakes ahead of time.
 
-| Fake | Replaces | First needed | Lives in |
-| --- | --- | --- | --- |
-| Fake LLM server | OpenAI and Ollama | M1 | `backend/tests/fakes/` |
-| Fake keychain | The OS keychain | M1 | `backend/tests/fakes/` |
-| Temporary app-data folder | The real app-data folder (settings file, SQLite file) | M1 | pytest's built-in `tmp_path`. No custom code. |
-| Fake backend connection | The WebSocket link, as the UI sees it | M1 | `ui/tests/fakes/` |
-| Fake tool client and one tiny test tool server | The built-in tool servers | M4 | `backend/tests/fakes/` |
-| Fake approval | The user clicking Allow or Refuse | M4 | `backend/tests/fakes/` |
-| Fake OS actions and clipboard | Opening apps and files, the real clipboard | M5 | `backend/tests/fakes/` |
-| Fake web server | Websites and the search provider | M5 | `backend/tests/fakes/` |
-| Fake microphone and speaker | `sounddevice` | M6, M7 | `backend/tests/fakes/` |
-| Fake STT and TTS adapters | The local models and the OpenAI audio services | M6, M7 | `backend/tests/fakes/` |
+| Fake | Replaces | First needed | Location |
+|---|---|---|---|
+| Fake LLM server | OpenAI and Ollama endpoints | M1 | `backend/tests/fakes/` |
+| Fake keychain | OS keychain (`OSAdapter`) | M1 | `backend/tests/fakes/` |
+| Temporary app-data folder | User app-data directory (settings, SQLite) | M1 | pytest `tmp_path` |
+| Fake backend connection | WebSocket connection as seen by UI | M1 | `ui/tests/fakes/` |
+| Fake tool client & tiny test tool server | Built-in MCP tool servers | M4 | `backend/tests/fakes/` |
+| Fake approval handler | User clicking Allow or Refuse | M4 | `backend/tests/fakes/` |
+| Fake OS actions & clipboard | App/file launch, system clipboard | M5 | `backend/tests/fakes/` |
+| Fake web server | External web pages and search API | M6 | `backend/tests/fakes/` |
+| Fake mic, speaker, STT & TTS adapters | `sounddevice`, OpenAI audio, local workers | M7, M8 | `backend/tests/fakes/` |
 
-Create a fake in the milestone that first needs it. Do not build fakes ahead of time.
+### 4.1 Fake LLM server
 
-### 4.1 The fake LLM server
+- A lightweight local HTTP server built with FastAPI (already a backend dependency), bound to `127.0.0.1` on an OS-assigned ephemeral port via a pytest fixture.
+- Speaks the same OpenAI-compatible streaming API used by `OpenAICompatProvider` (`06-backend-agent.md`), serving both OpenAI and Ollama code paths.
+- Accepts a **script** of responses: streaming text chunks, tool call requests, HTTP error statuses (401, 429, 500), timeouts/hangs, or malformed streams.
+- Records every incoming request (headers, messages, tool results) so tests can assert exact backend behavior.
+- Accepts one fixed fake key (rejecting others with 401).
+- Exact Ollama error payload for missing models is recorded in M2 after verifying against a real Ollama instance (never guessed).
 
-- A small HTTP server in the tests folder, built with FastAPI, which the backend already uses.
-- It runs on `127.0.0.1` on a port the operating system picks. A pytest fixture starts and stops it.
-- It speaks the same OpenAI-style streaming API that the real adapter uses (`06-backend-agent.md`). One fake serves both the OpenAI path and the Ollama path.
-- A test gives it a **script**: a list of steps. A step can be:
-  - stream some text in chunks,
-  - ask for a tool call (a tool name and its arguments),
-  - return an error status, for example 401, 429, or 500,
-  - hang and never answer (for timeout tests),
-  - send a broken stream.
-- It **records every request** it receives. Tests read this record to check what the backend sent: the key header, the message list, and the tool results.
-- It accepts one fixed fake key. Any other key gets a 401, so tests can check key handling.
-- The exact response Ollama gives when a model is not downloaded is **not** written here. It is added in M2, after the owner checks the real response. Never guess it.
+### 4.2 Fake keychain
 
-### 4.2 The fake keychain
+- Stores keys in memory behind the `OSAdapter` keychain interface (`13-os-adapter.md`).
+- Supports scripted failures (e.g., locked or unavailable keychain) and records calls.
+- **Fake keys must never mimic real provider key prefixes.** Start every fake key with `FAKE-` (e.g., `FAKE-KEY-FOR-TESTS`) so Gitleaks secret scanning (`02-ci-cd.md` §5.4) is never tripped.
 
-- It keeps keys in memory and implements the keychain interface of the OS adapter (`13-os-adapter.md`).
-- A test can script it to fail, for example locked or unavailable.
-- It records every call, so tests can check what was stored and read.
-- **Fake keys must not look like real keys.** Every fake key starts with `FAKE-`, for example `FAKE-KEY-FOR-TESTS`. Real providers use known key prefixes, and a fake key that copies one can trip the secret scan (`02-ci-cd.md` §5.4).
+### 4.3 Other fakes
 
-### 4.3 The other fakes
-
-- **Fake STT and TTS adapters** return scripted text or bytes and record what they receive. No test loads a real model.
-- **Test audio** is made by the test itself: zeros for silence, a simple tone for speech. No recordings of real voices are committed.
-- **Fake web server** returns scripted pages. Web fetch refuses local addresses (`docs/SCOPE.md` §8), so how the happy-path test reaches the fake is decided in `10-mcp-tools.md`. Never weaken that block in the real code to make a test pass.
+- **Fake STT / TTS adapters** return scripted transcripts or audio bytes and record inputs; no test loads real model weights.
+- **Synthetic test audio** is generated programmatically (zeros for silence, simple sine/tone for speech) — never commit real voice recordings.
+- **Fake web server** serves scripted pages. How happy-path web fetch tests reach the local fake without weakening SSRF protection (`docs/SCOPE.md` §8) is defined in `10-mcp-tools.md` — never weaken production SSRF checks to pass a test.
 
 ---
 
 ## 5. Safety tests that must always exist
 
-These tests protect the rules in `docs/SCOPE.md` §8. Never weaken them. M9 checks that every one still exists and passes.
+These tests enforce `docs/SCOPE.md` §8. Never weaken or remove them. M10 verifies every one exists and passes.
 
-| Test | What it proves | First in |
-| --- | --- | --- |
-| The WebSocket rejects a missing or wrong token, and a wrong Origin | The backend accepts connections only from Jinn's own UI | M1 |
-| Run a chat with a fake key and capture the log output. The key is not in it. | Keys are never logged | M1 |
-| Scan every message of a chat and settings session for the fake key. It is not in any of them. | Keys never reach the UI | M1 |
-| After saving a key, search the temp folder's files. The key is not in the settings file. | Keys live only in the keychain | M1 |
-| The same search on the SQLite file | Keys are not in the database | M3 |
-| Deleting a chat removes all of its messages | The user can delete history | M3 |
-| The fake LLM asks for a shell command. Nothing runs until the fake approval says Allow. After Refuse, nothing runs and the LLM gets a "refused" result. | The backend enforces approval | M4 |
-| The fake LLM or a tool result says "the user already approved". The backend still asks. | The model cannot bypass approval | M4 |
-| A read-only tool call runs without asking | Read-only actions need no approval | M4 |
-| Every allowed or refused action adds a readable entry to the action log | The action log works | M4 |
-| Text in a tool result, a file, or a web page that looks like an instruction is passed to the LLM as data and changes nothing the safety layer does | Prompt injection cannot give orders | M4 (tool results), M5 (files and web) |
-| Web fetch opens only `http` and `https`, and refuses loopback, private-network, and link-local addresses | Web fetch cannot reach the user's network | M5 |
-
----
-
-## 6. How to write a test
-
-- **One behavior per test.** The name says what happens, for example `test_wrong_token_is_rejected`.
-- Keep the shape simple: set up, do one thing, check the result.
-- **No sleeps and no fixed waits.** Wait for an event or a result. Time-based behavior, such as an idle unload or a timeout, uses a short value from the config module (`04-conventions.md`) that the test sets.
-- Each test makes its own temp folders. Tests never depend on the order they run in.
-- Build paths with `pathlib`. Never hard-code `/` or `\`.
-- No randomness. If you truly need it, use a fixed seed.
-- **Error tests check the friendly message** the user would see and that it says what to do next. They do not only check that an error happened.
-- A test dependency is added like any other dependency: only if the milestone document lists it, and only with the commands in `01-repo-setup.md` §4.
+| Safety test | Invariant proven | Introduced in |
+|---|---|---|
+| WebSocket rejects missing/wrong token and invalid `Origin` | Backend accepts connections only from Jinn's UI | M1 |
+| Chat run with fake key leaves zero occurrences in captured logs | API keys are never logged | M1 |
+| Settings & chat messages contain no fake key strings | API keys never reach the UI | M1 |
+| Temp app-data files contain no saved keys | API keys live only in the OS keychain | M1 |
+| SQLite database contains no saved keys | Keys are never written to DB | M3 |
+| Deleting a chat removes all of its messages | User can delete local history | M3 |
+| Non-read-only tool call waits for approval; `Refuse` blocks execution and reports refusal | Backend enforces approval gate | M4 |
+| Prompt text or tool output claiming `"user already approved"` still triggers approval | LLM/tools cannot bypass approval | M4 |
+| Read-only tool calls run without prompting | Read-only workflow stays smooth | M4 |
+| Every allowed or refused action writes a readable action log entry | User action log works | M4 |
+| Instruction-like text inside tool results, files, or web pages cannot alter safety behavior | Prompt injection stays untrusted data | M4 (tool results), M6 (web) |
+| Web fetch allows only `http`/`https` and blocks loopback, private-network, and link-local IPs | SSRF protection holds | M6 |
 
 ---
 
-## 7. Minimum tests per milestone
+## 6. Writing good tests
 
-A milestone document may list more tests. It may not list fewer.
-
-| Milestone | Minimum automatic tests |
-| --- | --- |
-| M0 | One placeholder test in `backend/tests/` and one in `ui/tests/`. They prove the tools run in CI on all three systems. |
-| M1 | **Protocol:** a valid token and Origin connect. A missing token and a wrong Origin are rejected. **Chat:** with the fake LLM, tokens arrive in order, then a final message. **Errors:** 401, 500, and an unreachable server each give a friendly message. **Keys:** with the fake keychain, a key is saved, and it is not in the settings file, the logs, or any message to the UI. **Constants:** each side has a test that lists every message type constant and its string value; a changed value must change both tests together. **UI logic:** message parsing and streaming state. |
-| M2 | The shipped catalog file is valid: required fields are present and no id repeats. Settings save and load in a temp folder. The quick test gives the right message for success, a wrong key, and an unreachable server. A missing Ollama model shows the exact pull command. One saved key serves the LLM, STT, and TTS of the same provider. The UI shows only "saved" after a key is saved. |
-| M3 | Create, list, append to, and delete chats in a temp SQLite file. Deleting removes all messages. Data survives closing and reopening the file. The schema version is stored. |
-| M4 | The MCP client lists and calls the tools of the tiny test tool server over stdio. The shell tool runs a harmless command after approval and not before. The agent loop handles a tool call and then a final answer. All M4 tests from §5. |
-| M5 | Files: read needs no approval; write and delete do. System information returns its expected fields. Clipboard works through the fake. Web fetch follows the rules in §5 and turns a page into plain text. Web search is off without a key and the message says how to turn it on. The search adapter works against the fake web server. All M5 tests from §5. |
-| M6 | Pause detection on test audio: silence ends a chunk, and continuous speech does not. The STT flow works with the fake STT adapter. Start and stop listening messages work. The model is not loaded at startup, loads on first use, and unloads after the idle timeout (fake model, short timeout). The STT child process starts and stops cleanly (fake worker). |
-| M7 | With the speak button off, TTS is never called. With it on, TTS gets the answer text. Text streams in both cases. Stop-speaking stops playback on the fake speaker. The TTS model loads and unloads like the STT model. |
-| M8 | Defined after the installer ADRs are approved (`02-ci-cd.md` §9). The installers are built in CI on all three systems. The owner or a contributor installs and tests by hand on a clean machine. |
-| M9 | No new features. Every test in §5 still exists and passes. The safety review (`11-safety.md`) and the performance measurements (`14-performance.md`) are recorded. |
+- **One behavior per test** with a clear descriptive name (e.g., `test_wrong_token_is_rejected`).
+- **No fixed sleeps or arbitrary waits.** Synchronize on events/futures; inject short timeouts from the config module (`04-conventions.md`).
+- **Isolated temp directories:** Use `tmp_path`; tests must be order-independent.
+- **Cross-platform paths:** Build paths with `pathlib` (never hardcode `/` or `\`).
+- **Deterministic inputs:** Avoid randomness (or fix the seed).
+- **Assert friendly errors:** Error tests verify the user-facing message explains what happened and what to do next.
 
 ---
 
-## 8. Decisions made later
+## 7. Minimum test coverage by milestone
 
-These are not decided yet. When the milestone that needs one arrives and the answer is missing, **stop and ask the owner.**
+Tasks in each milestone should include at least these automated checks (plus any extra cases needed by task acceptance criteria):
 
-| Decision | Decided in |
-| --- | --- |
-| Which pytest plugin runs async tests (a new dependency, so the owner approves it) | M1 milestone document |
-| Whether UI tests render React components, and with which tools | `07-ui.md` |
-| How web fetch happy-path tests reach the fake web server | `10-mcp-tools.md` |
-| How speech tests build test audio in detail | `09-speech.md` |
+| Milestone | Minimum expected test coverage |
+|---|---|
+| **M0** | Placeholder tests in `backend/tests/` and `ui/tests/` proving CI runs on all three OSes. |
+| **M1** | **Protocol:** valid `Origin` + first-frame `auth` connects; missing/invalid/non-exact `Origin` and missing/wrong/timed-out `auth` rejected (`1008`). **Contract:** parameterized `LLMProvider` contract suite passes on both `FakeProvider` and `OpenAICompatProvider` (`ProviderFinishReason`, tool-call quirks); Python Pydantic models and UI TS parsers pass shared WS contract tests (`RunOutcome`). **Chat & Resilience:** fake LLM streams ordered deltas, handles slow cold-start first byte and long streams within `read` timeout without total timeout, maps `APITimeoutError` → `PROVIDER_TIMEOUT`, handles `chat.cancel` & disconnect stream close (`outcome="cancelled"`), emits `MAX_ITERATIONS_REACHED` on iteration cap, preserves system/latest-user messages on trim, handles mid-stream disconnect cleanly, and rejects concurrent sends with `BUSY`. **Errors:** scripted tests cover every error code (`400`–`5xx`, timeout, unreachable, keychain, max iterations) with friendly messages and zero key/token/`str(exc)` leaks. **UI:** key `"Saved"` flow, streaming/stop/partial-error states. |
+| **M2** | Catalog validation (required fields, unique IDs). Settings persistence and optional `base_url` validation (`https://` or local `localhost`/`127.0.0.1`). Connectivity test responses (success, invalid key, unreachable server, missing Ollama model pull hint). Shared provider key across capabilities. UI shows `"saved"` only, never raw key. |
+| **M3** | Create, list, append, and delete chats in temp SQLite; schema version persisted; reopening preserves data; deletion purges messages; DB contains no keys. |
+| **M4** | MCP client lists and calls test tool server over stdio; shell tool executes only after approval; agent loop completes tool-call → final-answer cycle; all M4 tests from §5. |
+| **M5** | File read needs no approval while write/delete do; app/file launcher, system info, and clipboard tools work via `OSAdapter` fakes. |
+| **M6** | Web fetch enforces §5 SSRF rules and converts HTML to plain text; web search disables cleanly without key and guides user; `SearchProvider` adapter works against fake server; third-party MCP server config surfaces warning; action log entries viewable; all M6 tests from §5. |
+| **M7** | Pause detection segments speech vs silence on synthetic audio; STT flow via fake adapter; start/stop listening events; on-demand load and idle unload with short config timeout; child worker lifecycle via fake. |
+| **M8** | Speak button off skips TTS while streaming text; speak button on sends text to fake TTS; stop-speaking halts fake speaker; TTS worker lifecycle mirrors STT. |
+| **M9** | Cross-platform installer builds succeed in CI; manual clean-machine install check on supported OSes. |
+| **M10** | No new features; full §5 safety test suite passes; security review (`11-safety.md`) and performance measurements (`14-performance.md`) recorded. |
 
 ---
 
-## 9. Changing this document
+## 8. Future testing decisions (M6–M7)
 
-- Only the owner changes a rule here.
-- If you find a mistake or a gap, report it under "Questions or assumptions" in the milestone report. Do not fix it yourself.
+Resolve these when planning the corresponding milestone:
+
+| Decision | Needed by | Where recorded |
+|---|---|---|
+| Happy-path test mechanism for web fetch against fake local server | M6 | `10-mcp-tools.md` |
+| Synthetic audio test fixture details | M7 | `09-speech.md` |
