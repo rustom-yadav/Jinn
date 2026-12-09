@@ -246,15 +246,15 @@ All paths are relative to `docs/architecture/` unless noted. This registry fixes
 | `02-ci-cd.md` | Active | Three-OS CI pipeline, secret scanning, and workflow rules |
 | `03-testing.md` | Active | Test strategy, fakes, safety invariants, and milestone test expectations |
 | `04-conventions.md` | Active | Naming, modularity, typing, config, constants, friendly errors, and logging |
-| `05-protocol.md` | Planned (M1+) | WebSocket message types, token and Origin checks, streaming, approvals, voice events |
-| `06-backend-agent.md` | Planned (M1+) | Backend layout, agent loop, `LLMProvider` contract, memory interface |
-| `07-ui.md` | Planned (M1+) | Electron and React architecture, screens, and state management |
+| `05-protocol.md` | Active (M1+) | WebSocket handshake, Origin/first-frame auth, message types, and error codes |
+| `06-backend-agent.md` | Active (M1+) | Backend layout, `AgentLoop`, `LLMProvider`, `OpenAICompatProvider`, and concurrency |
+| `07-ui.md` | Active (M1+) | Electron shell (`app://jinn`), CSP, React + Tailwind architecture, and screens |
 | `08-ai-sources-catalog.md` | Planned (M2+) | Catalog schema, `OpenAICompatProvider`, Ollama flow, first-run setup, Settings |
 | `09-speech.md` | Planned (M7–M8) | STT and TTS adapters, pause detection, model lifecycle, memory modes |
 | `10-mcp-tools.md` | Planned (M4–M6) | MCP client, tool server layout, built-in & third-party servers, `SearchProvider` adapters |
 | `11-safety.md` | Planned (M4–M6) | Approval enforcement, prompt injection defense, web fetch restrictions, action log |
-| `12-storage.md` | Planned (M1, M3) | SQLite schema, migrations, settings file format, history deletion |
-| `13-os-adapter.md` | Planned (M1+) | OS adapter interface and per-platform implementations |
+| `12-storage.md` | Active (M1; SQLite M3) | Settings file format, rotating log files, SQLite schema, history deletion |
+| `13-os-adapter.md` | Active (M1+) | Keychain, app-data path, child-process orphan prevention, and OS actions |
 | `14-performance.md` | Planned (M7, M10) | Performance targets and measurement spike |
 | `15-release.md` | Planned (M9+) | Cross-platform installer builds, unsigned test builds, distribution |
 | `../milestones/m0-bootstrap.md` … `m10-hardening.md` | Roadmap | One milestone file per delivery step (see §8) |
@@ -286,7 +286,7 @@ Milestones define the planned sequence for delivering the current scope (`docs/S
 
 Milestone documents under `docs/milestones/` define **outcomes and boundaries**, never rigid source-file lists or step-by-step implementation scripts. Contributors decide the cleanest code and file structure inside `ui/` and `backend/` within `00-master.md` and `04-conventions.md`.
 
-- **Goal & References** — What the milestone delivers, plus links to relevant `docs/architecture/` and `docs/adr/` docs.
+- **Goal & References** — What the milestone delivers, plus links to relevant `docs/architecture/` docs.
 - **Out of Scope** — Adjacent work deferred to other milestones.
 - **Tasks** — Independent, issue-ready items, each with:
   - **Title & Goal:** Clear summary of what it accomplishes.
